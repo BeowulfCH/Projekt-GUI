@@ -1,2 +1,5 @@
-pytest
-guizero
+pytest  # Für das Testen der Anwendung
+guizero # Für die GUI-Entwicklung
+pygame  # Für die Audio-Wiedergabe
+pillow  # Für die Bildverarbeitung
+

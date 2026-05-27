@@ -1,6 +1,7 @@
+from pathlib import Path
+
 from models.media_file import MediaFile
 from repositories.database import Database
-from pathlib import Path
 
 
 class MediaRepository:
@@ -49,7 +50,6 @@ class MediaRepository:
             for row in rows
         ]
 
-
     def import_media_from_folders(
         self,
         audio_folder: str = "assets/audio",
@@ -57,27 +57,32 @@ class MediaRepository:
     ) -> None:
         """Liest Mediendateien aus den Ordnern ein und speichert sie in der Datenbank."""
 
+        project_root = Path(__file__).resolve().parent.parent
+        audio_path = project_root / audio_folder
+        maps_path = project_root / maps_folder
+
         audio_extensions = {".mp3", ".wav", ".ogg"}
         map_extensions = {".jpg", ".jpeg", ".png"}
 
-        # Audio-Dateien einlesen
-        for file_path in Path(audio_folder).iterdir():
-            if file_path.is_file() and file_path.suffix.lower() in audio_extensions:
-                media_file = MediaFile(
-                    name=file_path.stem.replace("_", " ").title(),
-                    path=str(file_path).replace("\\", "/"),
-                    media_type="audio",
-                    category=file_path.stem.split("_")[0]
-                )
-                self.add_media_file(media_file)
+        if audio_path.exists():
+            for file_path in audio_path.iterdir():
+                if file_path.is_file() and file_path.suffix.lower() in audio_extensions:
+                    media_file = MediaFile(
+                        name=file_path.stem.replace("_", " ").title(),
+                        path=str(file_path.relative_to(project_root)).replace("\\", "/"),
+                        media_type="audio",
+                        category=file_path.stem.split("_")[0]
+                    )
+                    self.add_media_file(media_file)
 
-        # Map-Dateien einlesen
-        for file_path in Path(maps_folder).iterdir():
-            if file_path.is_file() and file_path.suffix.lower() in map_extensions:
-                media_file = MediaFile(
-                    name=file_path.stem.replace("_", " ").title(),
-                    path=str(file_path).replace("\\", "/"),
-                    media_type="map",
-                    category=file_path.stem.split("_")[0]
-                )
-                self.add_media_file(media_file)
+        if maps_path.exists():
+            for file_path in maps_path.iterdir():
+                if file_path.is_file() and file_path.suffix.lower() in map_extensions:
+                    media_file = MediaFile(
+                        name=file_path.stem.replace("_", " ").title(),
+                        path=str(file_path.relative_to(project_root)).replace("\\", "/"),
+                        media_type="map",
+                        category=file_path.stem.split("_")[0]
+                    )
+                    self.add_media_file(media_file)
+                    

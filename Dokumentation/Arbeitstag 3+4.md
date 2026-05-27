@@ -1,7 +1,7 @@
 # Arbeitstag 3-4
 
 ## Datum
-06.05.2026 - 06.06.2026
+13.05.2026 - 20.05.2026
 
 ## Ziele des Tages
 - GUI weiter ausbauen
