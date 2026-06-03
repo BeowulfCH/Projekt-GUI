@@ -106,4 +106,17 @@ class PresetRepository:
             row = cursor.fetchone()
 
         return row[0] if row else None
-    
+
+    def delete_preset_by_name(self, preset_name: str) -> None:
+        """Löscht ein Preset anhand seines Namens aus der Datenbank."""
+        with self.database.connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """
+                DELETE FROM presets
+                WHERE name = ?
+                """,
+                (preset_name,)
+            )
+            connection.commit()
+

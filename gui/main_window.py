@@ -1,5 +1,6 @@
 from guizero import App, Box, Text, PushButton, TextBox, Combo, Slider
 
+from models.preset import Preset
 from repositories.database import Database
 from repositories.media_repository import MediaRepository
 from repositories.preset_repository import PresetRepository
@@ -11,7 +12,7 @@ from services.timer_service import TimerService
 class MainWindow:
     """Hauptoberfläche des DnD Control Panels."""
 
-    def __init__(self) -> None:
+    def __init__(self) -> None:                 # erstellt die GUI und initialisiert alle Services und Repositories
         self.timer_service = TimerService()
         self.timer_service.set_duration(10)
 
@@ -223,7 +224,7 @@ class MainWindow:
             layout="grid"
         )
 
-        Text(self.presets_box, text="Presets", size=18, grid=[0, 0, 2, 1])
+        Text(self.presets_box, text="Presets", size=18, grid=[0, 0, 3, 1])
 
         preset_names = self.load_preset_names()
 
@@ -242,14 +243,36 @@ class MainWindow:
             grid=[1, 1]
         )
 
+        self.delete_preset_button = PushButton(
+            self.presets_box,
+            text="Löschen",
+            command=self.delete_selected_preset,
+            grid=[2, 1]
+        )
+
+        self.preset_name_input = TextBox(
+            self.presets_box,
+            text="Neues Preset",
+            width=18,
+            grid=[0, 2]
+        )
+
+        self.save_preset_button = PushButton(
+            self.presets_box,
+            text="Speichern",
+            command=self.save_current_preset,
+            grid=[1, 2]
+        )
+
         self.preset_info = Text(
             self.presets_box,
             text="Noch kein Preset ausgewählt",
             size=11,
-            grid=[0, 2, 2, 1]
+            grid=[0, 3, 3, 1]
         )
 
         self.audio_service.set_volume(self.current_volume)
+        self.battlemap_service.show_placeholder()
         self.app.repeat(1000, self.update_timer)
 
     def load_audio_names(self) -> list[str]:
@@ -400,6 +423,16 @@ class MainWindow:
         preset_names.extend(unique_names)
         return preset_names
 
+    def preset_name_exists(self, preset_name: str) -> bool:
+        """Prüft, ob ein Presetname bereits existiert."""
+        presets = self.preset_repository.get_all_presets()
+
+        for preset in presets:
+            if preset.name == preset_name:
+                return True
+
+        return False
+
     def get_preset_by_name(self, preset_name: str):
         """Sucht ein Preset anhand seines Namens in der Datenbank."""
         presets = self.preset_repository.get_all_presets()
@@ -411,7 +444,7 @@ class MainWindow:
         return None
 
     def show_selected_preset(self) -> None:
-        """Zeigt das ausgewählte Preset an und übernimmt optional den Timer."""
+        """Lädt ein Preset, setzt den Timer, startet Audio und öffnet die Battlemap."""
         selected_name = self.preset_dropdown.value
 
         if selected_name == "-- Preset wählen --":
@@ -424,25 +457,113 @@ class MainWindow:
             self.preset_info.value = "Preset nicht gefunden"
             return
 
+        # Timerwert übernehmen, aber nicht automatisch starten
         if preset.timer_seconds > 0:
             self.timer_service.set_duration(preset.timer_seconds)
             self.timer_text.value = self.timer_service.get_time_string()
             self.timer_input.value = str(preset.timer_seconds)
-            timer_info = f"Timer: {preset.timer_seconds}s"
+            timer_info = f"Timer gesetzt: {preset.timer_seconds}s"
         else:
-            timer_info = "Kein Timer"
+            timer_info = "Kein Timer gesetzt"
 
+        # Audio im GUI setzen und direkt starten
         if preset.audio:
             self.audio_dropdown.value = preset.audio.name
             self.current_audio_name = preset.audio.name
             self.audio_info.value = f"Ausgewählt: {preset.audio.name}"
 
+            loaded = self.audio_service.load(preset.audio.path)
+            if loaded:
+                self.audio_service.set_volume(self.current_volume)
+                played = self.audio_service.play()
+
+                if played:
+                    self.audio_is_playing = True
+                    self.audio_info.value = f"Spielt: {preset.audio.name} | Lautstärke: {self.current_volume}%"
+                else:
+                    self.audio_info.value = f"Audio gewählt, aber nicht gestartet: {preset.audio.name}"
+
+        # Background im GUI setzen und direkt anzeigen
         if preset.battlemap:
             self.background_dropdown.value = preset.battlemap.name
             self.current_background_name = preset.battlemap.name
-            self.background_info.value = f"Ausgewählt: {preset.battlemap.name}"
 
-        self.preset_info.value = f"{preset.name} | {timer_info}"
+            shown = self.battlemap_service.show_image(preset.battlemap.path)
+            if shown:
+                self.background_info.value = f"Ausgewählt: {preset.battlemap.name}"
+            else:
+                self.background_info.value = f"Bild konnte nicht angezeigt werden: {preset.battlemap.name}"
+
+        self.preset_info.value = f"{preset.name} geladen | {timer_info}"
+
+    def save_current_preset(self) -> None:
+        """Speichert die aktuelle GUI-Konfiguration als Preset."""
+        preset_name = self.preset_name_input.value.strip()
+
+        if not preset_name:
+            self.preset_info.value = "Bitte einen Presetnamen eingeben"
+            return
+
+        if preset_name == "Neues Preset":
+            self.preset_info.value = "Bitte einen eigenen Presetnamen eingeben"
+            return
+
+        if self.preset_name_exists(preset_name):
+            self.preset_info.value = f"Presetname existiert bereits: {preset_name}"
+            return
+
+        selected_audio_name = self.audio_dropdown.value
+        selected_background_name = self.background_dropdown.value
+
+        audio = None
+        battlemap = None
+
+        if selected_audio_name != "-- Audio wählen --":
+            audio = self.get_audio_by_name(selected_audio_name)
+
+        if selected_background_name != "-- Background wählen --":
+            battlemap = self.get_background_by_name(selected_background_name)
+
+        preset = Preset(
+            name=preset_name,
+            audio=audio,
+            battlemap=battlemap,
+            light_color="white",
+            brightness=100,
+            timer_seconds=self.timer_service.state.total_seconds
+        )
+
+        self.preset_repository.add_preset(preset)
+
+        new_preset_names = self.load_preset_names()
+        self.preset_dropdown.clear()
+
+        for name in new_preset_names:
+            self.preset_dropdown.append(name)
+
+        self.preset_dropdown.value = preset_name
+        self.preset_name_input.value = "Neues Preset"
+        self.preset_info.value = f"Preset gespeichert: {preset_name}"
+
+    def delete_selected_preset(self) -> None:
+        """Löscht das aktuell ausgewählte Preset."""
+        selected_name = self.preset_dropdown.value
+
+        if selected_name == "-- Preset wählen --":
+            self.preset_info.value = "Bitte zuerst ein Preset auswählen"
+            return
+
+        self.preset_repository.delete_preset_by_name(selected_name)
+
+        new_preset_names = self.load_preset_names()
+        self.preset_dropdown.clear()
+
+        for name in new_preset_names:
+            self.preset_dropdown.append(name)
+
+        self.preset_dropdown.value = "-- Preset wählen --"
+        self.preset_name_input.value = "Neues Preset"
+        self.preset_info.value = f"Preset gelöscht: {selected_name}"
 
     def set_timer_from_input(self) -> None:
         """Übernimmt den Wert aus dem Eingabefeld als Timerdauer in Sekunden."""
@@ -477,4 +598,3 @@ class MainWindow:
     def run(self) -> None:
         """Startet die GUI."""
         self.app.display()
-
